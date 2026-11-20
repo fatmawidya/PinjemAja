@@ -25,6 +25,7 @@ def api_register(request):
     return Response({
         "status": True,
         "message": "Registrasi berhasil.",
+        "username": user.username,
         "user": _user_payload(user),
     }, status=201)
 
@@ -46,6 +47,7 @@ def api_login(request):
     return Response({
         "status": True,
         "message": "Login berhasil.",
+        "username": user.username,
         "user": _user_payload(user),
     })
 
