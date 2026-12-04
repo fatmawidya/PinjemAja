@@ -34,7 +34,7 @@ class ProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = Profile
         fields = [
-            'user_id', 'username', 'email', 'bio',
+            'user_id', 'username', 'email', 'phone_number', 'bio',
             'avatar', 'avatar_url',
             'province', 'city', 'district', 'subdistrict', 'street_address',
             'payment_provider', 'payment_number', 'payment_holder',
@@ -56,6 +56,19 @@ class ProfileSerializer(serializers.ModelSerializer):
             qs = qs.exclude(pk=self.instance.user_id)
         if qs.exists():
             raise serializers.ValidationError('Email sudah dipakai.')
+        return value
+
+    def validate_phone_number(self, value):
+        value = value.strip()
+        if not value:
+            return value
+        if not re.fullmatch(r'(\+62|62|0)8\d{8,11}', value):
+            raise serializers.ValidationError('Nomor HP tidak valid (contoh: 081234567890).')
+        qs = Profile.objects.filter(phone_number=value)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError('Nomor HP sudah dipakai.')
         return value
 
     def validate_bio(self, value):
@@ -131,7 +144,7 @@ class PublicProfileSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Profile
-        fields = ['user_id', 'username', 'avatar_url', 'rating', 'joined', 'city']
+        fields = ['user_id', 'username', 'avatar_url', 'bio', 'rating', 'joined', 'city']
 
     def get_avatar_url(self, obj):
         return _avatar_url(obj, self.context.get('request'))
