@@ -132,8 +132,22 @@ def api_profile_avatar_delete(request):
 def api_account_delete(request):
     """Body: {"password": "...", "permanent": true/false}"""
     user = request.user
-    if not user.check_password(request.data.get("password", "")):
+
+    password = request.data.get("password")
+    if not isinstance(password, str) or not user.check_password(password):
         return Response({"status": False, "message": "Password salah."}, status=400)
+
+    raw = request.data.get("permanent", False)
+    if isinstance(raw, bool):
+        permanent = raw
+    elif isinstance(raw, str) and raw.lower() in ("true", "false"):
+        permanent = raw.lower() == "true"
+    else:
+        return Response({
+            "status": False,
+            "message": "Data tidak valid.",
+            "errors": {"permanent": ["Harus true atau false."]},
+        }, status=400)
 
     permanent = str(request.data.get("permanent", "")).lower() in ("true", "1", "yes")
     if permanent:
