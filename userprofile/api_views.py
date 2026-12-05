@@ -149,7 +149,6 @@ def api_account_delete(request):
             "errors": {"permanent": ["Harus true atau false."]},
         }, status=400)
 
-    permanent = str(request.data.get("permanent", "")).lower() in ("true", "1", "yes")
     if permanent:
         profile = Profile.objects.filter(user=user).first()
         if profile and profile.avatar:
