@@ -14,7 +14,7 @@ from .serializers import (
     ItemListSerializer,
     ItemWriteSerializer,
 )
-from .views import _has_payment_info
+from .views import LOCKED_MESSAGE, _has_payment_info
 
 PENDING_TX_STATUSES = [
     'menunggu_verifikasi', 'menunggu_pembayaran',
@@ -130,6 +130,9 @@ def item_detail_api(request, pk):
     if item.owner_id != request.user.id:
         return _fail('Kamu bukan pemilik barang ini.', status.HTTP_403_FORBIDDEN)
 
+    if item.is_locked:
+        return _fail(LOCKED_MESSAGE, status.HTTP_409_CONFLICT, code='item_locked')
+
     if request.method == 'DELETE':
         item.delete()
         return Response({'status': True, 'message': 'Barang berhasil dihapus.'})
@@ -154,6 +157,8 @@ def item_image_delete_api(request, pk, image_id):
         return _fail('Barang tidak ditemukan.', status.HTTP_404_NOT_FOUND)
     if item.owner_id != request.user.id:
         return _fail('Kamu bukan pemilik barang ini.', status.HTTP_403_FORBIDDEN)
+    if item.is_locked:
+        return _fail(LOCKED_MESSAGE, status.HTTP_409_CONFLICT, code='item_locked')
     image = ItemImage.objects.filter(pk=image_id, item=item).first()
     if image is None:
         return _fail('Foto tidak ditemukan.', status.HTTP_404_NOT_FOUND)

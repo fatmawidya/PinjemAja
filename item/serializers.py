@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.core.validators import RegexValidator
+from django.db import transaction
 from django.db.models import Max
 from rest_framework import serializers
 
@@ -59,6 +60,8 @@ class ItemDetailSerializer(ItemListSerializer):
     """Detail 1 barang: semua foto carousel + info publik pemilik."""
 
     condition_display = serializers.CharField(source='get_condition_display', read_only=True)
+    latitude = serializers.SerializerMethodField()
+    longitude = serializers.SerializerMethodField()
     images = serializers.SerializerMethodField()
     owner = serializers.SerializerMethodField()
     is_owner = serializers.SerializerMethodField()
@@ -69,6 +72,12 @@ class ItemDetailSerializer(ItemListSerializer):
             'latitude', 'longitude', 'images', 'owner', 'is_owner', 'updated_at',
         ]
         read_only_fields = fields
+
+    def get_latitude(self, obj):
+        return round(obj.latitude, 2) if obj.latitude is not None else None
+
+    def get_longitude(self, obj):
+        return round(obj.longitude, 2) if obj.longitude is not None else None
 
     def get_images(self, obj):
         request = self.context.get('request')
@@ -121,19 +130,38 @@ class ItemWriteSerializer(serializers.ModelSerializer):
         for f in files:
             if f.size > MAX_IMAGE_SIZE:
                 raise serializers.ValidationError(f'Ukuran "{f.name}" lebih dari 5 MB.')
+        if files and self.instance is not None:
+            existing = self.instance.images.count()
+            if existing + len(files) > MAX_IMAGES:
+                raise serializers.ValidationError(
+                    f'Total foto maksimal {MAX_IMAGES} (saat ini sudah ada {existing} foto).'
+                )
         return files
 
     @staticmethod
     def _save_images(item, files, start_order=0):
-        for offset, f in enumerate(files):
-            ItemImage.objects.create(item=item, image=f, order=start_order + offset)
+        created = []
+        try:
+            for offset, f in enumerate(files):
+                created.append(
+                    ItemImage.objects.create(item=item, image=f, order=start_order + offset)
+                )
+        except Exception:
+            for img in created:
+                try:
+                    img.image.delete(save=False)
+                except Exception:
+                    pass
+            raise
 
+    @transaction.atomic
     def create(self, validated_data):
         images = validated_data.pop('images', [])
         item = Item.objects.create(owner=self.context['request'].user, **validated_data)
         self._save_images(item, images)
         return item
 
+    @transaction.atomic
     def update(self, instance, validated_data):
         images = validated_data.pop('images', [])
         instance = super().update(instance, validated_data)
