@@ -5,7 +5,7 @@ from django.db.models.functions import Coalesce, Substr
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from rest_framework import status
-from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.exceptions import AuthenticationFailed, NotAuthenticated, NotFound, PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -75,17 +75,23 @@ class ChatAPIView(APIView):
     def handle_exception(self, exc):
         response = super().handle_exception(exc)
         data = response.data
-        message = data.get("detail") if isinstance(data, dict) else None
-        if getattr(message, "code", None) == "not_authenticated":
-            message = "Sesi berakhir. Masuk kembali untuk membuka chat."
-        if isinstance(exc, Http404):
-            message = "Percakapan, barang, atau pesan tidak ditemukan."
-        response.data = {
-            "status": False,
-            "message": str(message) if message else "Periksa kembali isi permintaan.",
-        }
-        if response.status_code == status.HTTP_400_BAD_REQUEST and not message:
-            response.data["errors"] = data
+        # Keep the global handler's JSON envelope when available.
+        if not (isinstance(data, dict) and data.get("status") is False and "message" in data):
+            detail = data.get("detail") if isinstance(data, dict) else None
+            response.data = {
+                "status": False,
+                "message": str(detail) if detail else "Periksa kembali isi permintaan.",
+            }
+            if response.status_code == status.HTTP_400_BAD_REQUEST and not detail:
+                response.data["errors"] = data
+
+        if isinstance(exc, (NotAuthenticated, AuthenticationFailed)):
+            response.data["code"] = "not_authenticated"
+            response.data["message"] = "Sesi berakhir. Masuk kembali untuk membuka chat."
+        elif isinstance(exc, (NotFound, PermissionDenied)) and isinstance(exc.detail, str):
+            response.data["message"] = str(exc.detail)
+        elif isinstance(exc, Http404):
+            response.data["message"] = "Percakapan, barang, atau pesan tidak ditemukan."
         return response
 
 

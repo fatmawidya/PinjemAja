@@ -86,7 +86,8 @@ class ChatApiTests(APITestCase):
                     self.client.patch(detail_url, body, format="json"),
                 ):
                     self.assertEqual(response.status_code, 400)
-                    self.assertIn("text", response.data["errors"])
+                    self.assertEqual(set(response.data["errors"]), {"text"})
+                    self.assertIsInstance(response.data["errors"]["text"], list)
 
         message.hidden_for.add(self.owner)
         self.client.force_login(self.owner)
@@ -105,6 +106,7 @@ class ChatApiTests(APITestCase):
         response = self.client.get(self.inbox_url)
         self.assertIn(response.status_code, (401, 403))
         self.assertFalse(response.data["status"])
+        self.assertEqual(response.data["code"], "not_authenticated")
         self.assertIn("Masuk kembali", response.data["message"])
 
     def test_profile_chat_reuses_general_room_and_preserves_item_history(self):
@@ -149,7 +151,9 @@ class ChatApiTests(APITestCase):
     def test_profile_chat_requires_login_and_an_active_other_user(self):
         profile_url = reverse("chat_api:start_for_user", args=[self.owner.pk])
         self_url = reverse("chat_api:start_for_user", args=[self.borrower.pk])
-        self.assertEqual(self.client.post(self_url).status_code, 403)
+        forbidden = self.client.post(self_url)
+        self.assertEqual(forbidden.status_code, 403)
+        self.assertNotEqual(forbidden.data.get("code"), "not_authenticated")
 
         self.owner.is_active = False
         self.owner.save(update_fields=["is_active"])
